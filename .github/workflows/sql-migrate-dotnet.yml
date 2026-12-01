@@ -58,6 +58,22 @@ jobs:
           az sql db show --resource-group $env:AZURE_RESOURCE_GROUP --server ($env:AZURE_SQL_SERVER.Split('.')[0]) --name $env:AZURE_SQL_DATABASE --query name -o tsv | Out-Null
           Write-Host "Destino validado: $env:AZURE_RESOURCE_GROUP/$env:AZURE_SQL_SERVER/$env:AZURE_SQL_DATABASE"
 
+      - name: Ensure temporary SQL firewall permission
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $scope = "/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/gradex-rg/providers/Microsoft.Sql/servers/sql-gradex-students"
+          az role assignment create `
+            --assignee-object-id da587bd6-4118-4d45-99be-10ca95c932f2 `
+            --assignee-principal-type ServicePrincipal `
+            --role Contributor `
+            --scope $scope
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host 'Rol temporal Contributor asignado al principal OIDC en el servidor SQL.'
+            Start-Sleep -Seconds 90
+          } else {
+            Write-Warning 'No se pudo autoasignar el rol temporal; se requiere intervención.'
+          }
       - name: Add temporary runner firewall rule
         id: firewall
         continue-on-error: true
@@ -140,4 +156,14 @@ jobs:
             --yes
           if ($LASTEXITCODE -ne 0) { Write-Warning 'No se pudo eliminar la regla temporal del firewall.' }
 
+      - name: Remove temporary SQL role assignment
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $scope = "/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/gradex-rg/providers/Microsoft.Sql/servers/sql-gradex-students"
+          az role assignment delete `
+            --assignee-object-id da587bd6-4118-4d45-99be-10ca95c932f2 `
+            --role Contributor `
+            --scope $scope
 
