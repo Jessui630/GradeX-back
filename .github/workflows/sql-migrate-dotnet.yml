@@ -60,6 +60,7 @@ jobs:
 
       - name: Add temporary runner firewall rule
         id: firewall
+        continue-on-error: true
         shell: pwsh
         run: |
           $ip = (Invoke-RestMethod -Uri 'https://api.ipify.org').Trim()
@@ -127,6 +128,7 @@ jobs:
 
       - name: Remove temporary runner firewall rule
         if: always() && env.FIREWALL_RULE != ''
+        continue-on-error: true
         shell: pwsh
         run: |
           az sql server firewall-rule delete `
@@ -135,3 +137,4 @@ jobs:
             --name $env:FIREWALL_RULE `
             --yes
           if ($LASTEXITCODE -ne 0) { Write-Warning 'No se pudo eliminar la regla temporal del firewall.' }
+
