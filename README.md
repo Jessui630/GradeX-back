@@ -129,6 +129,18 @@ Migraciones incluidas:
 4. `20261108214534_AddSprint1Solicitudes`: sesiones persistentes, idempotencia de solicitudes, requisitos por categoría, metadatos de evidencia y datos iniciales de catálogo/estados/tipos de evidencia.
 5. `20261111190603_SeedRolesOperativos`: siembra idempotente de los roles base `Solicitante`, `Especialista` y `Administrador`. Falla de forma explícita si `Solicitante` existe inactivo, para exigir revisión manual.
 6. `20261118191412_RepararCatalogoSprint1`: reparación idempotente del catálogo oficial. Restaura estados, tipos de evidencia, categorías y requisitos ausentes aunque la migración histórica ya esté registrada, y corrige `VISTA_GENERAL` a mínimo 1/máximo 1. No elimina catálogo ni sobrescribe requisitos personalizados.
+7. `20261118195907_Sprint2EstadosNotificaciones`: estados `ASIGNADA`, `EN_EVALUACION`, `FALTA_EVIDENCIA` y `FINALIZADA`; estado de certificado `EMITIDO`; tipos de notificación y preferencia `Usuario.RecibirNotificaciones` con valor predeterminado 1.
+
+### Migración pendiente Sprint 2-3
+
+El script versionado `docs/database/Sprint2-3-Pendientes.sql` aplica únicamente la migración `20261118195907_Sprint2EstadosNotificaciones` de forma idempotente. No elimina datos y añade la preferencia con `DEFAULT 1`. Debe ejecutarse **después** de las migraciones del Sprint 1 y solo con autorización explícita:
+
+```bash
+sqlcmd -S sql-gradex-students.database.windows.net -d GradeX_DevCloud -G -I \
+  -i docs/database/Sprint2-3-Pendientes.sql
+```
+
+El diagnóstico previo de solo lectura es `docs/database/Diagnostico-Sprint2-3.sql`; revisa historial, estados, tipos de notificación, especialistas, asignaciones, evaluaciones y certificados. El script se probó en bases aisladas de `MSSQLLocalDB`: desde una base limpia aplicando las migraciones 1 a 7, y desde una base con migraciones 1 a 6 más datos sintéticos de Sprint 1. Crea los estados nuevos, `EMITIDO`, los cuatro tipos de aviso y la columna de preferencia con valor predeterminado 1; una segunda ejecución no duplica filas. No se aplicó en Azure.
 
 Los scripts de referencia del esquema histórico están en `docs/database/InitialSchema.sql` y `docs/database/RestoreCheckConstraints.sql`.
 
@@ -165,7 +177,56 @@ POST   /api/solicitudes/{id}/evidencias
 GET    /api/solicitudes
 GET    /api/solicitudes/{id}
 GET    /api/solicitudes/{id}/evidencias/{idEvidencia}/archivo
+
+GET    /api/perfil
+PUT    /api/perfil
+PUT    /api/perfil/contrasena
+GET    /api/notificaciones
+GET    /api/notificaciones/no-leidas
+PATCH  /api/notificaciones/{id}/leida
+PATCH  /api/notificaciones/leer-todas
+
+GET    /api/especialista/asignaciones
+GET    /api/especialista/asignaciones/{id}
+PUT    /api/especialista/asignaciones/{id}/evaluacion
+POST   /api/especialista/asignaciones/{id}/dictamen
+POST   /api/especialista/asignaciones/{id}/solicitar-evidencia
+POST   /api/especialista/asignaciones/{id}/certificado
+GET    /api/especialista/asignaciones/{id}/evidencias/{idEvidencia}/archivo
+
+GET    /api/administracion/solicitudes
+GET    /api/administracion/solicitudes/{id}
+GET    /api/administracion/solicitudes/{id}/especialistas-compatibles
+POST   /api/administracion/solicitudes/{id}/asignacion
+GET    /api/administracion/catalogo/categorias
+POST   /api/administracion/catalogo/categorias
+PUT    /api/administracion/catalogo/categorias/{id}
+GET    /api/administracion/catalogo/marcas
+POST   /api/administracion/catalogo/marcas
+PUT    /api/administracion/catalogo/marcas/{id}
+GET    /api/administracion/catalogo/tipos-evidencia
+GET    /api/administracion/catalogo/categorias/{id}/marcas
+PUT    /api/administracion/catalogo/categorias/{id}/marcas/{idMarca}
+GET    /api/administracion/catalogo/categorias/{id}/requisitos
+PUT    /api/administracion/catalogo/categorias/{id}/requisitos
+GET    /api/administracion/catalogo/categorias/{id}/criterios
+POST   /api/administracion/catalogo/categorias/{id}/criterios
+PUT    /api/administracion/catalogo/criterios/{idCriterio}
+GET    /api/administracion/especialistas
+GET    /api/administracion/especialistas/usuarios
+POST   /api/administracion/especialistas
+PUT    /api/administracion/especialistas/{id}
+
+GET    /api/certificados
+GET    /api/certificados/solicitud/{idSolicitud}
+GET    /api/certificados/verificar/{token}
+GET    /api/certificados/verificar/numero/{numero}
 ```
+
+`GET /api/certificados` lista únicamente los certificados de las solicitudes del
+usuario autenticado. Los certificados exponen modelo, dictamen, calificación de
+condición, especialista y especialidad, y conservan el dictamen original del
+especialista, incluido `NO_AUTENTICO` o `INCONCLUSO`.
 
 Las operaciones de escritura autenticadas requieren la cabecera CSRF y las de creación de solicitud requieren `Idempotency-Key`. Las evidencias se guardan fuera de `wwwroot` y solo se sirven a su propietario. `Almacenamiento:Evidencias:Ruta` permite fijar una ruta explícita; si no se configura, en desarrollo se usa `App_Data/evidencias` y en App Service se usa `$HOME/data/evidencias`, que es escribible aunque `WEBSITE_RUN_FROM_PACKAGE=1` monte `wwwroot` como solo lectura. El disco de una instancia de App Service no es almacenamiento durable entre instancias; la integración con Blob Storage privado sigue pendiente de autorización de infraestructura.
 
@@ -191,7 +252,7 @@ La reparación no elimina datos y está respaldada por los mismos requisitos de 
 
 ### Publicación del registro en producción
 
-La release desplegada antes de este cambio no contiene el Sprint 1 y responde `404` en `POST /api/cuentas`; el frontend muestra el mensaje genérico porque no recibe un `ProblemDetails`. Para publicar el registro real:
+La versión desplegada antes de este cambio no contiene el Sprint 1 y responde `404` en `POST /api/cuentas`; el frontend muestra el mensaje genérico porque no recibe un `ProblemDetails`. Para publicar el registro real:
 
 1. Autorizar y aplicar en Azure SQL las migraciones pendientes, sin ejecutar `Down` ni recrear la base. El script idempotente se genera con:
 
@@ -206,7 +267,7 @@ La release desplegada antes de este cambio no contiene el Sprint 1 y responde `4
 
    El script crea `SesionUsuario`, los requisitos por categoría, las columnas de idempotencia/evidencia y siembra los roles base. Incluye `SET QUOTED_IDENTIFIER ON` porque el índice filtrado `UQ_Solicitud_Idempotencia` lo exige. No elimina datos. Si la migración ya estaba registrada pero el catálogo quedó vacío, ejecutar además `docs/database/Reparar-Catalogo-Sprint1.sql` con autorización.
 
-2. Promover el código con Sprint 1 a `release` y ejecutar el workflow manual existente `Deploy GradeX.Api to Azure App Service (manual)` con `DEPLOY`. El smoke posterior comprueba `/api/health`, `/api/sesiones/csrf` y que `POST /api/cuentas` exista y responda `400` ante un cuerpo vacío, sin crear cuentas.
+2. Promover el código con Sprint 1 a `main` después de validarlo en `release` y ejecutar el workflow manual existente `Deploy GradeX.Api to Azure App Service (manual)` con `DEPLOY`. El smoke posterior comprueba `/api/health`, `/api/sesiones/csrf` y que `POST /api/cuentas` exista y responda `400` ante un cuerpo vacío, sin crear cuentas.
 3. Verificar `GET /api/health`, `GET /api/sesiones/csrf` y `POST /api/cuentas` desde el host público.
 4. Confirmar con el diagnóstico de solo lectura que hay 8 categorías activas y que `VISTA_GENERAL` tiene máximo 1.
 5. Probar un registro sintético autorizado y confirmar el alta en `Usuario`, el vínculo `UsuarioRol` y el inicio de sesión. Recorrer Categoría → Producto → Evidencias → Revisión → Envío → Mis solicitudes → Detalle y comprobar que la evidencia se puede volver a descargar. Eliminar la cuenta sintética y sus datos al terminar con el procedimiento SQL autorizado.
@@ -217,6 +278,9 @@ No se debe publicar una cuenta de prueba real ni ejecutar la prueba hasta que la
 
 ```powershell
 dotnet test GradeX.slnx
+
+# Cobertura real en formato Cobertura (Coverlet)
+dotnet test GradeX.slnx --collect:"XPlat Code Coverage"
 ```
 
 Pruebas incluidas actualmente:
@@ -227,8 +291,9 @@ Pruebas incluidas actualmente:
 - Pruebas de integración SQL contra `GradeX_IntegrationTests`: concurrencia, atomicidad, colación, sesión persistente entre contextos, solicitudes, evidencias y aislamiento por propietario.
 - La prueba externa de Pwned Passwords es optativa y se habilita con `GRADEX_PWNED_LIVE_TEST=1`.
 - Las pruebas SQL requieren `GRADEX_INTEGRATION_TEST_CONNECTION` apuntando explícitamente a `MSSQLLocalDB/GradeX_IntegrationTests`; no se ejecutan contra `GradeX_Dev` ni Azure.
+- `.github/workflows/sql-integration.yml` las ejecuta en `windows-latest` con una base LocalDB aislada, migraciones EF y limpieza final; falla si alguna prueba SQL queda omitida.
 
-Las pruebas que requieren SQL se omiten cuando no existe la variable de integración. El resultado exacto se registra con el comando ejecutado; no se fija un contador manual en este documento.
+Las pruebas que requieren SQL se omiten localmente cuando no existe la variable de integración. En CI, el workflow de integración configura la variable y exige ejecución real: solo se permite la omisión de la prueba externa de Pwned Passwords.
 
 ## Calidad de código
 
@@ -255,13 +320,15 @@ No se desactiva el análisis global ni se excluyen carpetas completas.
 
 `.github/workflows/quality.yml` se ejecuta en `push`, `pull_request` y `workflow_dispatch`. Usa el SDK seleccionado por `global.json`, no necesita LocalDB ni secretos personalizados, aplica el gate estricto y publica logs, SARIF y TRX como artefactos. También expone `workflow_call` para que otros flujos reutilicen el mismo gate sin duplicar comprobaciones.
 
-`.github/workflows/deploy-dotnet.yml` es un flujo manual (`workflow_dispatch`) que reutiliza la calidad, publica `GradeX.Api` en Release, genera `gradex-api.zip`, su SHA-256 y un manifiesto, y solo despliega tras una confirmación explícita en la rama `release`. No crea recursos de Azure ni cambia su configuración: únicamente valida el destino, publica el ZIP en `GradeX-api` y lo reinicia.
+La publicación sigue la política `develop` → `release` → `main`: `develop` integra y prueba, `release` prepara y valida la versión, y solo `main` autoriza producción. Ningún workflow despliega desde `develop`, `release` ni una rama `feature/**`. Los flujos de publicación comprueban la referencia y que el commit pertenezca al historial de `main` mediante `scripts/assert-main-publication.sh`; el environment `production` añade la aprobación humana cuando sus reglas están configuradas. Los workflows de despliegue, rollback y verificación del backend solo admiten `workflow_dispatch`; un `workflow_run`, `push` u otro evento no puede activarlos. El workflow reutilizable `quality.yml` no despliega y solo se invoca detrás del `guard` del flujo de publicación.
 
-`.github/workflows/rollback-dotnet.yml` es un flujo manual que valida el run de origen, recupera el artefacto `gradex-api` con su checksum y manifiesto, repite el preflight y lo vuelve a desplegar. La reversión no se ejecuta automáticamente.
+`.github/workflows/deploy-dotnet.yml` es un flujo manual (`workflow_dispatch`) que reutiliza la calidad, publica `GradeX.Api` en Release, genera `gradex-api.zip`, su SHA-256 y un manifiesto, y solo despliega desde `main` tras la confirmación `DEPLOY` y la aprobación del environment. Rechaza otras referencias y commits que no pertenezcan a `main`, incluso dentro de los jobs `package` y `deploy`. No crea recursos de Azure ni cambia su configuración: únicamente valida el destino, publica el ZIP en `GradeX-api` y lo reinicia.
 
-`.github/workflows/verify-dotnet.yml` es un flujo manual **solo lectura** que ejecuta el preflight sin desplegar. Se lanza sobre `release` con la confirmación `VERIFY`; usa OIDC y el environment `production`, pero no reinicia ni modifica Azure. Sirve para comprobar runtime, SKU, modelo Code, identidad, settings, HTTPS y firewall antes del primer despliegue. No imprime la cadena de conexión ni IDs de suscripción/tenant.
+`.github/workflows/rollback-dotnet.yml` es un flujo manual que solo se ejecuta desde `main`, valida que el run de origen sea un despliegue `workflow_dispatch` exitoso de `main`, recupera el artefacto `gradex-api` con su checksum y manifiesto, comprueba que el commit de origen pertenece a `main`, repite el preflight y lo vuelve a desplegar. La reversión no se ejecuta automáticamente.
 
-`.github/workflows/deploy.yml` conserva el flujo heredado de construcción y publicación de la imagen del backend. No se modifica desde el flujo de calidad; no despliega en Azure y no se usa para `GradeX-api`.
+`.github/workflows/verify-dotnet.yml` es un flujo manual **solo lectura** que ejecuta el preflight sin desplegar. Se lanza sobre `main` con la confirmación `VERIFY`; usa OIDC y el environment `production`, pero no reinicia ni modifica Azure. Sirve para comprobar runtime, SKU, modelo Code, identidad, settings, HTTPS y firewall antes del primer despliegue. No imprime la cadena de conexión ni IDs de suscripción/tenant.
+
+`.github/workflows/deploy.yml` conserva el flujo heredado de construcción y publicación de la imagen Go en GHCR disparado por la rama `Sprint1`. No despliega en Azure, no se usa para `GradeX-api` y su retiro requiere una decisión separada.
 
 ## Despliegue manual en Azure App Service
 
@@ -329,7 +396,20 @@ La autenticación con Azure usa OIDC y variables de repositorio, sin secretos de
 | `AZURE_CLIENT_ID` | Variable | App registration / federated credential. |
 | `AZURE_TENANT_ID` | Variable | Tenant de Entra ID. |
 | `AZURE_SUBSCRIPTION_ID` | Variable | Suscripción del plan y la base. |
-| `production` | Environment | Política de rama `release`; configurar revisores obligatorios si están disponibles. |
+| `production` | Environment | Política de rama `main` y revisores obligatorios. Sin esa política, GitHub no autoriza el job de despliegue. |
+
+El environment existente debe cambiarse de su política actual a `main` y añadir revisores obligatorios; los workflows no modifican esa configuración. Verificar que la credencial federada use el sujeto `repo:Jessui630/GradeX-back:environment:production` antes de publicar.
+
+Opciones de protección disponibles en un repositorio público como este:
+
+- **Deployment branch policy**: permitir únicamente `main`.
+- **Required reviewers**: hasta seis personas o equipos; la aprobación se solicita antes de ejecutar el job `deploy`.
+- **Prevent self-review**: impedir que quien solicita la ejecución apruebe su propio despliegue, si la organización lo permite.
+- **Wait timer**: retraso opcional antes de la aprobación.
+- **Admin bypass**: deshabilitarlo cuando la política del repositorio lo permita.
+- **Branch protection/ruleset de `main`**: PR obligatorio, revisiones y status checks de `quality`/SonarCloud antes de fusionar.
+
+La configuración actual del environment y de las ramas debe revisarse en GitHub; este repositorio no la modifica automáticamente.
 
 La credencial federada debe ser exactamente `repo:Jessui630/GradeX-back:environment:production`, con emisor `https://token.actions.githubusercontent.com` y audiencia `api://AzureADTokenExchange`. El rol mínimo previsto es `Website Contributor` sobre `GradeX-api` y `Reader` sobre `gradex-rg` (plan, app y firewall SQL); no se asigna `Contributor` a toda la suscripción. Verificar si el environment `production` exige revisión antes de ejecutar el job de despliegue.
 
@@ -353,7 +433,7 @@ az webapp deploy \
 
 `WEBSITE_RUN_FROM_PACKAGE=1` exige `--clean false`; usar `--clean true` sería incoherente con el paquete montado. Después del despliegue se comprueba `https://<host>/api/health` sin seguir redirecciones y se valida el contrato `status=ok`, `application=GradeX API`, `version=0.1.0`. Si el smoke falla, no hay rollback automático ni existe un recurso Go al que volver.
 
-La reversión se ejecuta manualmente con `Rollback GradeX.Api (manual)` sobre `release`, el `run_id` de un despliegue **.NET anterior exitoso** y la confirmación `ROLLBACK`. El primer despliegue no tiene una versión .NET anterior: si falla, se corrige y se reintenta; no se vuelve a Go ni a un recurso eliminado. El ZIP inicial validado se conserva como baseline offline, pero no tiene manifiesto y no es aceptado por el workflow de rollback. Tras el primer despliegue exitoso, el artifact del run (con manifiesto) y los siguientes pueden usarse como origen de rollback. El workflow valida que el run de origen sea `workflow_dispatch`, de la rama `release`, del workflow de despliegue, con conclusión `success` y el mismo intento del artifact; descarga el artifact, verifica SHA-256, manifiesto, commit, destino, runtime y contenido, repite el preflight y despliega con `--clean false`. Solo se aceptan artifacts con manifiesto; si el artifact expiró o no coincide, se detiene y se elige otro run exitoso o se reconstruye el paquete con revisión, sin saltarse el preflight.
+La reversión se ejecuta manualmente con `Rollback GradeX.Api (manual)` sobre `main`, el `run_id` de un despliegue **.NET anterior exitoso** y la confirmación `ROLLBACK`. El primer despliegue no tiene una versión .NET anterior: si falla, se corrige y se reintenta; no se vuelve a Go ni a un recurso eliminado. El ZIP inicial validado se conserva como baseline offline, pero no tiene manifiesto y no es aceptado por el workflow de rollback. Tras el primer despliegue exitoso, el artifact del run (con manifiesto) y los siguientes pueden usarse como origen de rollback. El workflow valida que el run de origen sea `workflow_dispatch`, de la rama `main`, del workflow de despliegue, con conclusión `success` y el mismo intento del artifact; además comprueba que el commit de origen pertenece a `main`. Descarga el artifact, verifica SHA-256, manifiesto, commit, destino, runtime y contenido, repite el preflight y despliega con `--clean false`. Solo se aceptan artifacts con manifiesto; si el artifact expiró o no coincide, se detiene y se elige otro run exitoso o se reconstruye el paquete con revisión, sin saltarse el preflight.
 
 La capa gratuita de App Service F1 tiene 1 GB de memoria, 1 GB de almacenamiento, 60 minutos de CPU al día, 165 MB de salida al día, una instancia compartida y no incluye Always On, slots, autoescalado, dominio personalizado ni certificado de dominio personalizado. La aplicación puede experimentar arranques en frío y debe usar el hostname HTTPS `*.azurewebsites.net`. F1 no tiene SLA; el despliegue es para demo/validación, no para producción con garantías de disponibilidad.
 
@@ -364,8 +444,8 @@ Azure SQL Free, cuando la suscripción sea elegible, ofrece 100.000 vCore-segund
 1. Confirmar que `ASP-gradexrg-8bed` es F1/Free Linux, que `GradeX-api` es Linux code-only y que el runtime es `DOTNETCORE|10.0`.
 2. Verificar que `GradeX-api` ya existe y está Running (el workflow no crea recursos), que tiene identidad `SystemAssigned` exclusiva, HTTPS Only, TLS 1.2+, HTTP/2, FTPS deshabilitado, Always On deshabilitado y los App Settings anteriores.
 3. Crear el usuario `[GradeX-api]`, asignar `db_datareader`/`db_datawriter` y añadir reglas de firewall específicas para sus IP de salida. No reutilizar ningún principal de la app eliminada.
-4. Configurar las variables OIDC, la credencial federada y el environment `production` con revisores y rama `release`. La identidad OIDC de GitHub Actions es distinta de la identidad administrada de la app.
-5. Revisar y publicar los workflows en `release` mediante el procedimiento de Git autorizado. El `release` actual (`37ed258`, commit inicial) no contiene el workflow .NET; no se puede desplegar hasta actualizarlo.
+4. Configurar las variables OIDC, la credencial federada y el environment `production` con revisores y política de rama `main`. La identidad OIDC de GitHub Actions es distinta de la identidad administrada de la app.
+5. Revisar y publicar los workflows en `main` mediante el procedimiento de Git autorizado, después de validarlos en `release`. El `release` actual (`37ed258`, commit inicial) no contiene el workflow .NET y no es una rama de publicación.
 6. Ejecutar `Verify GradeX.Api Azure configuration (manual)` con `VERIFY` para confirmar el preflight sin desplegar. Si falla, corregir identidad/settings/cadena/firewall antes de continuar.
 7. Ejecutar quality y lanzar `Deploy GradeX.Api to Azure App Service (manual)` con `DEPLOY`, aprobar el environment y verificar el smoke de `/api/health`.
 8. Conservar el ZIP inicial validado y, solo después de que el primer despliegue .NET sea exitoso, probar el rollback con ese run o con un run .NET posterior. No hay rollback a Go.
@@ -379,3 +459,30 @@ Azure SQL Free, cuando la suscripción sea elegible, ofrece 100.000 vCore-segund
 - No operar sobre bases de producción ni sobre infraestructura de Azure desde el entorno local.
 - Mantener las migraciones históricas sin ediciones manuales.
 - Revisar el diff antes de cada commit y publicar únicamente archivos técnicos.
+
+## SonarQube Cloud, cobertura y auditoría
+
+El repositorio está vinculado a SonarQube Cloud (SonarCloud) mediante la integración de GitHub. El check `SonarCloud Code Analysis` y su Quality Gate se ejecutan sobre los PR; no se crea una instancia SonarQube Server ni se añaden servicios de pago.
+
+`scripts/quality.ps1` genera cobertura real con `coverlet.collector` en `coverage.cobertura.xml` dentro del directorio de resultados, y ejecuta `dotnet list package --vulnerable --include-transitive`. El CI publica ambos artefactos, imprime `coverage.lineRate`/`coverage.branchRate` desde `summary.json` y falla si aparecen paquetes vulnerables o si no se genera cobertura. No se fija un porcentaje mínimo ni se declaran porcentajes manualmente.
+
+El análisis automático de SonarCloud está desactivado desde la ejecución manual previa y la cobertura registrada es 0,0 %: el Quality Gate está en **ERROR** por `new_coverage < 80`. La importación corregida está preparada pero **no validada** en un análisis nuevo:
+
+- Proyecto SonarCloud `Jessui630_GradeX-back`, organización `jessui630`, rama principal `develop`.
+- `sonar-project.properties` define el proyecto, la organización y `sonar.cs.opencover.reportsPaths=coverage/sonar/**/coverage.opencover.xml`.
+- `tests/GradeX.Tests/coverage.opencover.runsettings` hace que Coverlet emita `coverage.opencover.xml`; SonarScanner for .NET no importa Cobertura para C#.
+- `.github/workflows/sonar.yml` es manual (`workflow_dispatch`), solo se ejecuta desde `develop`, usa `windows-latest`, inicializa `MSSQLLocalDB/GradeX_IntegrationTests`, aplica las migraciones existentes y ejecuta también las pruebas SQL.
+- El job Sonar sigue el orden: autenticación OIDC → `begin` con OpenCover → build instrumentado → inicialización LocalDB con `--no-build` → suite completa con OpenCover/TRX → validación de pruebas omitidas, XML y fuentes → `end` → limpieza de la base.
+- `begin`/`end` usan la sintaxis `-k:`, `-o:` y `-d:` (no `/k:`, `/o:`, `/d:`) para evitar la conversión de argumentos de Git Bash/MSYS. `Test-SonarScannerArguments.ps1` verifica esta sintaxis en el CI y antes de autenticar el scanner.
+- `.github/workflows/sql-integration.yml` ejecuta la misma suite con OpenCover en Windows y publica el reporte como artifact; así el check independiente demuestra la ruta completa de pruebas y cobertura.
+- El paso `begin` recibe explícitamente la ruta OpenCover y un paso previo a `end` valida XML, puntos visitados y fuentes del repositorio.
+- La autenticación usa `SonarSource/sonarqube-auth-action@v1`: intercambia el token OIDC de GitHub por una credencial temporal. **No se crea ni se almacena un secreto `SONAR_TOKEN`**; la acción entrega la credencial al paso del scanner.
+
+Para validar la cobertura, un administrador del proyecto debe:
+
+1. Confirmar que Secretless Analysis está habilitado para la organización y que el proyecto está vinculado al repositorio.
+2. Ejecutar el workflow manual desde `develop` con la confirmación marcada, después del merge.
+3. Verificar que el Quality Gate y las medidas de cobertura aparecen, sin análisis duplicado.
+4. Mantener el umbral de New Code Coverage en 80 % y revisar el resultado real; no se declara aprobado hasta comprobarlo.
+
+El workflow de integración Windows y el de Sonar ejecutan las pruebas SQL reales; la cobertura backend ya no depende de omitirlas. No se declara cobertura importada hasta que el análisis manual posterior al merge confirme el resultado.
