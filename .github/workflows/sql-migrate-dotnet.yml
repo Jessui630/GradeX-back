@@ -1,0 +1,137 @@
+name: Azure SQL migration (manual ops)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'DIAGNOSE solo lectura o MIGRATE para aplicar migraciones pendientes'
+        required: true
+        type: choice
+        options:
+          - DIAGNOSE
+          - MIGRATE
+        default: DIAGNOSE
+
+permissions:
+  contents: read
+
+jobs:
+  sql:
+    name: Azure SQL migration
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_RESOURCE_GROUP: gradex-rg
+      AZURE_SQL_SERVER: sql-gradex-students.database.windows.net
+      AZURE_SQL_DATABASE: GradeX_DevCloud
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+
+      - name: Azure login with OIDC
+        uses: azure/login@8216e11d8cd9b42fe925c852af8e76311ff067ac # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Validate target
+        shell: pwsh
+        run: |
+          $account = az account show --query "{id:id,tenantId:tenantId}" -o json | ConvertFrom-Json
+          if (-not $account.id) { throw 'No hay suscripción OIDC activa.' }
+          az group show --name $env:AZURE_RESOURCE_GROUP --query id -o tsv | Out-Null
+          az sql db show --resource-group $env:AZURE_RESOURCE_GROUP --server ($env:AZURE_SQL_SERVER.Split('.')[0]) --name $env:AZURE_SQL_DATABASE --query name -o tsv | Out-Null
+          Write-Host "Destino validado: $env:AZURE_RESOURCE_GROUP/$env:AZURE_SQL_SERVER/$env:AZURE_SQL_DATABASE"
+
+      - name: Add temporary runner firewall rule
+        id: firewall
+        shell: pwsh
+        run: |
+          $ip = (Invoke-RestMethod -Uri 'https://api.ipify.org').Trim()
+          if ($ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { throw "IP del runner inválida: $ip" }
+          $name = "ops-sql-$env:GITHUB_RUN_ID"
+          az sql server firewall-rule create `
+            --resource-group $env:AZURE_RESOURCE_GROUP `
+            --server ($env:AZURE_SQL_SERVER.Split('.')[0]) `
+            --name $name `
+            --start-ip-address $ip `
+            --end-ip-address $ip `
+            --query name -o tsv | Out-Null
+          "FIREWALL_RULE=$name" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Regla temporal creada para el runner: $name"
+
+      - name: Restore tools and build
+        shell: pwsh
+        run: |
+          dotnet tool restore
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet tool restore falló.' }
+          dotnet build GradeX.slnx --configuration Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet build falló.' }
+
+      - name: Configure design-time connection
+        shell: pwsh
+        run: |
+          $connection = "Server=tcp:$env:AZURE_SQL_SERVER,1433;Database=$env:AZURE_SQL_DATABASE;" +
+            'Authentication=Active Directory Default;Encrypt=True;TrustServerCertificate=False;Connect Timeout=60;'
+          "GRADEX_DESIGN_TIME_CONNECTION=$connection" |
+            Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Diagnose migrations
+        shell: pwsh
+        run: |
+          dotnet ef migrations list `
+            --project src/GradeX.Infrastructure `
+            --startup-project src/GradeX.Api `
+            --context GradeXDbContext `
+            --configuration Release `
+            --no-build
+          if ($LASTEXITCODE -ne 0) { throw 'No fue posible consultar el historial de migraciones.' }
+
+      - name: Apply pending migrations
+        if: inputs.mode == 'MIGRATE'
+        shell: pwsh
+        run: |
+          dotnet ef database update `
+            --project src/GradeX.Infrastructure `
+            --startup-project src/GradeX.Api `
+            --context GradeXDbContext `
+            --configuration Release `
+            --no-build
+          if ($LASTEXITCODE -ne 0) { throw 'La actualización de migraciones falló.' }
+
+      - name: Verify migrations
+        shell: pwsh
+        run: |
+          dotnet ef migrations list `
+            --project src/GradeX.Infrastructure `
+            --startup-project src/GradeX.Api `
+            --context GradeXDbContext `
+            --configuration Release `
+            --no-build
+          if ($LASTEXITCODE -ne 0) { throw 'No fue posible verificar el historial final.' }
+
+      - name: Remove temporary runner firewall rule
+        if: always() && env.FIREWALL_RULE != ''
+        shell: pwsh
+        run: |
+          az sql server firewall-rule delete `
+            --resource-group $env:AZURE_RESOURCE_GROUP `
+            --server ($env:AZURE_SQL_SERVER.Split('.')[0]) `
+            --name $env:FIREWALL_RULE `
+            --yes
+          if ($LASTEXITCODE -ne 0) { Write-Warning 'No se pudo eliminar la regla temporal del firewall.' }
