@@ -100,7 +100,8 @@ jobs:
             --startup-project src/GradeX.Api `
             --context GradeXDbContext `
             --configuration Release `
-            --no-build
+            --no-build `
+            --verbose
           if ($LASTEXITCODE -ne 0) { throw 'No fue posible consultar el historial de migraciones.' }
 
       - name: Apply pending migrations
@@ -123,7 +124,8 @@ jobs:
             --startup-project src/GradeX.Api `
             --context GradeXDbContext `
             --configuration Release `
-            --no-build
+            --no-build `
+            --verbose
           if ($LASTEXITCODE -ne 0) { throw 'No fue posible verificar el historial final.' }
 
       - name: Remove temporary runner firewall rule
@@ -137,4 +139,5 @@ jobs:
             --name $env:FIREWALL_RULE `
             --yes
           if ($LASTEXITCODE -ne 0) { Write-Warning 'No se pudo eliminar la regla temporal del firewall.' }
+
 
