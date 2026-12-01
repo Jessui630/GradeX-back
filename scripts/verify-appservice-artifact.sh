@@ -26,8 +26,8 @@ fi
 if ! [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
   fail "EXPECTED_COMMIT debe ser un SHA-1 de 40 caracteres en minúsculas."
 fi
-if [ "$EXPECTED_REF" != "refs/heads/release" ]; then
-  fail "EXPECTED_REF debe ser refs/heads/release."
+if [ "$EXPECTED_REF" != "refs/heads/main" ]; then
+  fail "EXPECTED_REF debe ser refs/heads/main."
 fi
 
 ARTIFACT_DIRECTORY="${ARTIFACT_DIRECTORY:-artifact}"
