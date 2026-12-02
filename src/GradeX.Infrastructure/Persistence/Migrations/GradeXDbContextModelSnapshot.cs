@@ -22,6 +22,54 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.AcreditacionCategoria", b =>
+                {
+                    b.Property<int>("IdAcreditacionCategoria")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdAcreditacionCategoria"));
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("SOLICITADA", "DF_AcreditacionCategoria_Estado");
+
+                    b.Property<DateTime?>("FechaResolucion")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<DateTime>("FechaSolicitud")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasDefaultValueSql("(sysdatetime())", "DF_AcreditacionCategoria_FechaSolicitud");
+
+                    b.Property<int?>("IdAdminResolucion")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IdCategoria")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IdEspecialista")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("IdAcreditacionCategoria");
+
+                    b.HasIndex("IdCategoria");
+
+                    b.HasIndex(new[] { "IdEspecialista", "IdCategoria" }, "UQ_AcreditacionCategoria_EspecialistaCategoria")
+                        .IsUnique();
+
+                    b.ToTable("AcreditacionCategoria", (string)null);
+                });
+
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.AsignacionEspecialistum", b =>
                 {
                     b.Property<int>("IdAsignacion")
@@ -288,6 +336,71 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.DocumentoAcreditacion", b =>
+                {
+                    b.Property<long>("IdDocumento")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("IdDocumento"));
+
+                    b.Property<bool>("Activo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true, "DF_DocumentoAcreditacion_Activo");
+
+                    b.Property<string>("ClaveAlmacenamiento")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime>("FechaCarga")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasDefaultValueSql("(sysdatetime())", "DF_DocumentoAcreditacion_Fecha");
+
+                    b.Property<string>("HashSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int?>("IdCategoria")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IdEspecialista")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NombreOriginal")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<long>("TamanoBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TipoContenido")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("TipoDocumento")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("IdDocumento");
+
+                    b.HasIndex("IdCategoria");
+
+                    b.HasIndex(new[] { "IdEspecialista", "Activo" }, "IX_DocumentoAcreditacion_Especialista");
+
+                    b.HasIndex(new[] { "ClaveAlmacenamiento" }, "UQ_DocumentoAcreditacion_Clave")
+                        .IsUnique();
+
+                    b.ToTable("DocumentoAcreditacion", (string)null);
+                });
+
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.EspecialidadEspecialistum", b =>
                 {
                     b.Property<int>("IdEspecialidad")
@@ -352,6 +465,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasMaxLength(600)
                         .HasColumnType("nvarchar(600)");
 
+                    b.Property<string>("DescripcionProfesional")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<string>("Estado")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -359,16 +476,57 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasDefaultValue("PENDIENTE", "DF_Especialista_Estado");
 
+                    b.Property<string>("EstadoAcreditacion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("PERFIL_INCOMPLETO", "DF_Especialista_EstadoAcreditacion");
+
                     b.Property<DateTime>("FechaAlta")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(0)
                         .HasColumnType("datetime2(0)")
                         .HasDefaultValueSql("(sysdatetime())", "DF_Especialista_FechaAlta");
 
+                    b.Property<DateTime?>("FechaResolucionAcreditacion")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<DateTime?>("FechaSolicitudAcreditacion")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("FormacionAcademica")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int?>("IdAdminResolucion")
+                        .HasColumnType("int");
+
                     b.Property<int>("IdUsuario")
                         .HasColumnType("int");
 
+                    b.Property<string>("Institucion")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ObservacionesAdmin")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("OrigenDemo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false, "DF_Especialista_OrigenDemo");
+
+                    b.Property<string>("Profesion")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.HasKey("IdEspecialista");
+
+                    b.HasIndex("IdAdminResolucion");
 
                     b.HasIndex(new[] { "IdUsuario" }, "UQ_Especialista_IdUsuario")
                         .IsUnique();
@@ -555,6 +713,54 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.HasIndex(new[] { "IdSolicitud" }, "IX_Evidencia_Solicitud");
 
                     b.ToTable("Evidencia");
+                });
+
+            modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.HistorialAcreditacion", b =>
+                {
+                    b.Property<long>("IdHistorial")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("IdHistorial"));
+
+                    b.Property<string>("Accion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("EstadoAnterior")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("EstadoNuevo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("Fecha")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasDefaultValueSql("(sysdatetime())", "DF_HistorialAcreditacion_Fecha");
+
+                    b.Property<int?>("IdAdmin")
+                        .HasColumnType("int");
+
+                    b.Property<int>("IdEspecialista")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("IdHistorial");
+
+                    b.HasIndex("IdAdmin");
+
+                    b.HasIndex(new[] { "IdEspecialista", "Fecha" }, "IX_HistorialAcreditacion_Especialista");
+
+                    b.ToTable("HistorialAcreditacion", (string)null);
                 });
 
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.Marca", b =>
@@ -921,6 +1127,46 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.ToTable("TipoNotificacion", (string)null);
                 });
 
+            modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.TokenRecuperacionContrasena", b =>
+                {
+                    b.Property<long>("IdToken")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("IdToken"));
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)")
+                        .HasDefaultValueSql("(sysdatetime())", "DF_TokenRecuperacion_FechaCreacion");
+
+                    b.Property<DateTime>("FechaExpiracion")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<DateTime?>("FechaUso")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<int>("IdUsuario")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("IdToken");
+
+                    b.HasIndex(new[] { "IdUsuario", "FechaUso" }, "IX_TokenRecuperacion_Usuario");
+
+                    b.HasIndex(new[] { "TokenHash" }, "UQ_TokenRecuperacion_TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("TokenRecuperacionContrasena", (string)null);
+                });
+
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.Usuario", b =>
                 {
                     b.Property<int>("IdUsuario")
@@ -991,6 +1237,26 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.HasIndex("IdRol");
 
                     b.ToTable("UsuarioRol", (string)null);
+                });
+
+            modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.AcreditacionCategoria", b =>
+                {
+                    b.HasOne("GradeX.Infrastructure.Persistence.Models.Categorium", "IdCategoriaNavigation")
+                        .WithMany()
+                        .HasForeignKey("IdCategoria")
+                        .IsRequired()
+                        .HasConstraintName("FK_AcreditacionCategoria_Categoria");
+
+                    b.HasOne("GradeX.Infrastructure.Persistence.Models.Especialistum", "IdEspecialistaNavigation")
+                        .WithMany("AcreditacionCategoria")
+                        .HasForeignKey("IdEspecialista")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_AcreditacionCategoria_Especialista");
+
+                    b.Navigation("IdCategoriaNavigation");
+
+                    b.Navigation("IdEspecialistaNavigation");
                 });
 
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.AsignacionEspecialistum", b =>
@@ -1101,6 +1367,25 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Navigation("IdCategoriaNavigation");
                 });
 
+            modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.DocumentoAcreditacion", b =>
+                {
+                    b.HasOne("GradeX.Infrastructure.Persistence.Models.Categorium", "IdCategoriaNavigation")
+                        .WithMany()
+                        .HasForeignKey("IdCategoria")
+                        .HasConstraintName("FK_DocumentoAcreditacion_Categoria");
+
+                    b.HasOne("GradeX.Infrastructure.Persistence.Models.Especialistum", "IdEspecialistaNavigation")
+                        .WithMany("DocumentoAcreditacion")
+                        .HasForeignKey("IdEspecialista")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_DocumentoAcreditacion_Especialista");
+
+                    b.Navigation("IdCategoriaNavigation");
+
+                    b.Navigation("IdEspecialistaNavigation");
+                });
+
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.EspecialidadEspecialistum", b =>
                 {
                     b.HasOne("GradeX.Infrastructure.Persistence.Models.Categorium", "IdCategoriaNavigation")
@@ -1129,11 +1414,18 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.Especialistum", b =>
                 {
+                    b.HasOne("GradeX.Infrastructure.Persistence.Models.Usuario", "IdAdminResolucionNavigation")
+                        .WithMany()
+                        .HasForeignKey("IdAdminResolucion")
+                        .HasConstraintName("FK_Especialista_AdminResolucion");
+
                     b.HasOne("GradeX.Infrastructure.Persistence.Models.Usuario", "IdUsuarioNavigation")
                         .WithOne("Especialistum")
                         .HasForeignKey("GradeX.Infrastructure.Persistence.Models.Especialistum", "IdUsuario")
                         .IsRequired()
                         .HasConstraintName("FK_Especialista_Usuario");
+
+                    b.Navigation("IdAdminResolucionNavigation");
 
                     b.Navigation("IdUsuarioNavigation");
                 });
@@ -1174,6 +1466,25 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Navigation("IdSolicitudNavigation");
 
                     b.Navigation("IdTipoEvidenciaNavigation");
+                });
+
+            modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.HistorialAcreditacion", b =>
+                {
+                    b.HasOne("GradeX.Infrastructure.Persistence.Models.Usuario", "IdAdminNavigation")
+                        .WithMany()
+                        .HasForeignKey("IdAdmin")
+                        .HasConstraintName("FK_HistorialAcreditacion_Admin");
+
+                    b.HasOne("GradeX.Infrastructure.Persistence.Models.Especialistum", "IdEspecialistaNavigation")
+                        .WithMany("HistorialAcreditacion")
+                        .HasForeignKey("IdEspecialista")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_HistorialAcreditacion_Especialista");
+
+                    b.Navigation("IdAdminNavigation");
+
+                    b.Navigation("IdEspecialistaNavigation");
                 });
 
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.Notificacion", b =>
@@ -1293,6 +1604,18 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Navigation("IdSolicitanteNavigation");
                 });
 
+            modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.TokenRecuperacionContrasena", b =>
+                {
+                    b.HasOne("GradeX.Infrastructure.Persistence.Models.Usuario", "IdUsuarioNavigation")
+                        .WithMany()
+                        .HasForeignKey("IdUsuario")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_TokenRecuperacion_Usuario");
+
+                    b.Navigation("IdUsuarioNavigation");
+                });
+
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.UsuarioRol", b =>
                 {
                     b.HasOne("GradeX.Infrastructure.Persistence.Models.Rol", "IdRolNavigation")
@@ -1346,11 +1669,17 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.Especialistum", b =>
                 {
+                    b.Navigation("AcreditacionCategoria");
+
                     b.Navigation("AsignacionEspecialista");
+
+                    b.Navigation("DocumentoAcreditacion");
 
                     b.Navigation("EspecialidadEspecialista");
 
                     b.Navigation("Evaluacions");
+
+                    b.Navigation("HistorialAcreditacion");
                 });
 
             modelBuilder.Entity("GradeX.Infrastructure.Persistence.Models.EstadoCertificado", b =>

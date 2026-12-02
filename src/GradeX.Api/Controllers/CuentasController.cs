@@ -5,9 +5,16 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace GradeX.Api.Controllers;
 
-public sealed record RegistrarCuentaRequest(string? NombreCompleto, string? Correo, string? Contrasena);
+public sealed record RegistrarCuentaRequest(
+    string? NombreCompleto,
+    string? Correo,
+    string? Contrasena,
+    string? TipoCuenta);
 
-public sealed record CuentaCreadaResponse(int IdUsuario);
+public sealed record CuentaCreadaResponse(
+    int IdUsuario,
+    string TipoCuenta,
+    string? EstadoAcreditacion = null);
 
 [ApiController]
 [Route("api/cuentas")]
@@ -32,14 +39,24 @@ public sealed class CuentasController(RegistrarCuenta registrarCuenta) : Control
             return Validacion("nombreCompleto", "La solicitud no contiene datos.");
 
         var resultado = await registrarCuenta.EjecutarAsync(
-            new RegistroCuenta(request.NombreCompleto, request.Correo, request.Contrasena),
+            new RegistroCuenta(
+                request.NombreCompleto, request.Correo, request.Contrasena,
+                request.TipoCuenta),
             cancellationToken);
+        var tipoCuenta = string.Equals(
+            request.TipoCuenta?.Trim(), "ESPECIALISTA",
+            StringComparison.OrdinalIgnoreCase)
+            ? "ESPECIALISTA"
+            : "SOLICITANTE";
 
         return resultado.Estado switch
         {
             EstadoRegistroCuenta.Exito => StatusCode(
                 StatusCodes.Status201Created,
-                new CuentaCreadaResponse(resultado.IdUsuario!.Value)),
+                new CuentaCreadaResponse(
+                    resultado.IdUsuario!.Value,
+                    tipoCuenta,
+                    tipoCuenta == "ESPECIALISTA" ? "PERFIL_INCOMPLETO" : null)),
             EstadoRegistroCuenta.NombreInvalido => Validacion(
                 "nombreCompleto", "El nombre completo es obligatorio y admite hasta 150 caracteres."),
             EstadoRegistroCuenta.CorreoInvalido => Validacion(
@@ -47,6 +64,8 @@ public sealed class CuentasController(RegistrarCuenta registrarCuenta) : Control
             EstadoRegistroCuenta.ContrasenaInvalida => Validacion(
                 "contrasena",
                 "La contraseña debe tener entre 15 y 128 caracteres y no estar en listas de contraseñas comprometidas."),
+            EstadoRegistroCuenta.TipoCuentaInvalido => Validacion(
+                "tipoCuenta", "Selecciona una cuenta de solicitante o especialista."),
             EstadoRegistroCuenta.CorreoDuplicado => Problema(
                 StatusCodes.Status409Conflict,
                 "No se pudo registrar la cuenta",

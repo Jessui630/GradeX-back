@@ -149,7 +149,9 @@ public class RegistrarCuentaTests
             return Task.FromResult(Existe);
         }
 
-        public Task<ResultadoRegistroCuenta> RegistrarAsync(string nombreCompleto, string correo, string passwordHash, CancellationToken cancellationToken)
+        public Task<ResultadoRegistroCuenta> RegistrarAsync(
+            string nombreCompleto, string correo, string passwordHash,
+            string tipoCuenta, CancellationToken cancellationToken)
         {
             if (Fallar) throw new InvalidOperationException();
             Nombre = nombreCompleto;
