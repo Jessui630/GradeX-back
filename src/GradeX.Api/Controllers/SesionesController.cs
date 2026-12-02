@@ -18,18 +18,12 @@ public sealed record SesionResponse(
 
 public sealed record CsrfResponse(string Token);
 
-public sealed record SolicitudRecuperacionRequest(string? Correo);
-
-public sealed record RestablecerContrasenaRequest(string? Token, string? Contrasena);
-
 [ApiController]
 [Route("api/sesiones")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class SesionesController(
     IniciarSesion iniciarSesion,
     ISesionStore sesiones,
-    SolicitarRecuperacionContrasena solicitarRecuperacion,
-    RestablecerContrasena restablecer,
     IConfiguration configuration,
     IWebHostEnvironment environment) : ControllerBase
 {
@@ -42,7 +36,7 @@ public sealed class SesionesController(
         Response.Cookies.Append(
             CsrfProtection.CookieName,
             token,
-            OpcionesCookie(DateTimeOffset.UtcNow.AddHours(2)));
+            OpcionesCookie());
         return Ok(new CsrfResponse(token));
     }
 
@@ -75,66 +69,8 @@ public sealed class SesionesController(
         var minutos = Math.Clamp(configuration.GetValue("Sesion:DuracionMinutos", 30), 5, 1_440);
         var sesion = await sesiones.CrearAsync(
             resultado.Usuario, TimeSpan.FromMinutes(minutos), cancellationToken);
-        Response.Cookies.Append(SesionConstantes.Cookie, sesion.Token, OpcionesCookie(sesion.Expira));
+        Response.Cookies.Append(SesionConstantes.Cookie, sesion.Token, OpcionesCookie());
         return Ok(Respuesta(sesion));
-    }
-
-    [HttpPost("recuperacion")]
-    [AllowAnonymous]
-    [EnableRateLimiting("login")]
-    [Consumes("application/json")]
-    [RequestSizeLimit(4_096)]
-    [ProducesResponseType(StatusCodes.Status202Accepted)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
-    public async Task<IActionResult> SolicitarRecuperacion(
-        [FromBody] SolicitudRecuperacionRequest? request,
-        CancellationToken cancellationToken)
-    {
-        var enlaceBase = configuration["App:FrontendUrl"]
-            ?? "https://gradex-front-c8hchnfbbffzgvad.westus-01.azurewebsites.net";
-        await solicitarRecuperacion.EjecutarAsync(
-            new DatosSolicitudRecuperacion(request?.Correo),
-            enlaceBase,
-            cancellationToken);
-        return Accepted(new
-        {
-            mensaje = "Si el correo está registrado, recibirás un enlace para restablecer tu contraseña."
-        });
-    }
-
-    [HttpPost("recuperacion/restablecer")]
-    [AllowAnonymous]
-    [EnableRateLimiting("login")]
-    [Consumes("application/json")]
-    [RequestSizeLimit(8_192)]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<IActionResult> RestablecerContrasena(
-        [FromBody] RestablecerContrasenaRequest? request,
-        CancellationToken cancellationToken)
-    {
-        if (request is null)
-            return Problema(StatusCodes.Status400BadRequest, "Solicitud inválida",
-                "La solicitud no contiene datos.");
-
-        var resultado = await restablecer.EjecutarAsync(
-            new DatosRestablecimiento(request.Token, request.Contrasena),
-            cancellationToken);
-        return resultado.Estado switch
-        {
-            EstadoRestablecerContrasena.Exito => NoContent(),
-            EstadoRestablecerContrasena.TokenInvalido => Problema(
-                StatusCodes.Status400BadRequest, "Enlace no válido",
-                "El enlace venció o ya fue utilizado. Solicita uno nuevo."),
-            EstadoRestablecerContrasena.ContrasenaInvalida => Validacion(
-                "contrasena", resultado.Detalle ?? "La contraseña no es válida."),
-            EstadoRestablecerContrasena.ServicioNoDisponible => Problema(
-                StatusCodes.Status503ServiceUnavailable, "Servicio no disponible",
-                resultado.Detalle ?? "Intenta nuevamente en unos momentos."),
-            _ => Problema(StatusCodes.Status500InternalServerError, "Error interno",
-                "No fue posible restablecer la contraseña.")
-        };
     }
 
     [HttpGet("actual")]
@@ -161,14 +97,19 @@ public sealed class SesionesController(
     {
         Request.Cookies.TryGetValue(SesionConstantes.Cookie, out var token);
         await sesiones.EliminarAsync(token, cancellationToken);
-        Response.Cookies.Delete(SesionConstantes.Cookie, OpcionesCookie(DateTimeOffset.UtcNow));
+        Response.Cookies.Delete(SesionConstantes.Cookie, OpcionesCookie());
         return NoContent();
     }
 
     private static SesionResponse Respuesta(SesionActiva sesion) =>
         new(sesion.IdUsuario, sesion.NombreCompleto, sesion.Correo, sesion.Roles);
 
-    private CookieOptions OpcionesCookie(DateTimeOffset expira)
+    /// <summary>
+    /// Cookie de sesión no persistente. Sin Expires/Max-Age, el navegador la
+    /// elimina al cerrar el contexto; recargar o navegar no la elimina.
+    /// El servidor conserva además su vencimiento de 30 minutos.
+    /// </summary>
+    private CookieOptions OpcionesCookie()
     {
         var crossSite = configuration.GetValue("Sesion:CrossSite", false);
         return new CookieOptions
@@ -179,8 +120,7 @@ public sealed class SesionesController(
                 ? SameSiteMode.None
                 : SameSiteMode.Strict,
             IsEssential = true,
-            Path = "/",
-            Expires = expira
+            Path = "/"
         };
     }
 
@@ -190,12 +130,4 @@ public sealed class SesionesController(
             StatusCode = estado,
             ContentTypes = { "application/problem+json" }
         };
-
-    private static BadRequestObjectResult Validacion(string campo, string mensaje) =>
-        new(new ValidationProblemDetails(
-            new Dictionary<string, string[]> { [campo] = [mensaje] })
-        {
-            Status = StatusCodes.Status400BadRequest,
-            Title = "Solicitud inválida"
-        });
 }

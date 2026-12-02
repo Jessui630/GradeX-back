@@ -18,7 +18,6 @@ using GradeX.Application.Solicitudes;
 using GradeX.Infrastructure.Persistence;
 using GradeX.Infrastructure.Persistence.Commands;
 using GradeX.Infrastructure.Persistence.Queries;
-using GradeX.Infrastructure.Correos;
 using GradeX.Infrastructure.Persistence.Sessions;
 using GradeX.Infrastructure.Security;
 using GradeX.Infrastructure.Storage;
@@ -68,9 +67,6 @@ builder.Services.AddScoped<ICatalogoAdminStore, CatalogoAdminStore>();
 builder.Services.AddScoped<IEspecialistaAdminStore, EspecialistaAdminStore>();
 builder.Services.AddScoped<IPerfilStore, PerfilStore>();
 builder.Services.AddScoped<IAcreditacionStore, AcreditacionStore>();
-builder.Services.AddScoped<IRecuperacionContrasenaStore, RecuperacionContrasenaStore>();
-builder.Services.AddScoped<SolicitarRecuperacionContrasena>();
-builder.Services.AddScoped<RestablecerContrasena>();
 builder.Services.AddScoped<NotificacionWriter>();
 builder.Services.AddSingleton<IContrasenaHasher, ContrasenaHasher>();
 builder.Services.AddScoped<RegistrarCuenta>();
@@ -94,9 +90,6 @@ var rutaDocumentos = DocumentoAcreditacionStoragePath.Resolver(
     Environment.GetEnvironmentVariable("HOME"));
 builder.Services.AddSingleton<IDocumentoAcreditacionStorage>(
     _ => new LocalDocumentoAcreditacionStorage(rutaDocumentos));
-builder.Services.Configure<BrevoEmailOptions>(
-    builder.Configuration.GetSection("Email"));
-builder.Services.AddHttpClient<IEmailSender, BrevoEmailSender>();
 
 builder.Services.AddAuthentication(SesionConstantes.Esquema)
     .AddScheme<AuthenticationSchemeOptions, SesionAuthenticationHandler>(

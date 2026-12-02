@@ -63,6 +63,48 @@ public sealed class SesionesApiTests
     }
 
     [Fact]
+    public async Task CookieDeSesionNoPersisteAlCerrarElContextoYLogoutLaRevoca()
+    {
+        using var factory = CrearFactory(Usuario());
+        using var client = factory.CreateClient(Cliente(handleCookies: true));
+        var (csrf, _) = await ObtenerCsrfAsync(client);
+
+        var login = await LoginAsync(client, csrf, Correo, Contrasena);
+        Assert.True(login.StatusCode == HttpStatusCode.OK, await login.Content.ReadAsStringAsync());
+        var sessionCookie = login.Headers.GetValues("Set-Cookie")
+            .Single(cookie => cookie.Contains("GradeX.Session=", StringComparison.Ordinal));
+
+        Assert.DoesNotContain("expires=", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("max-age=", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", sessionCookie, StringComparison.OrdinalIgnoreCase);
+
+        var (csrfLogout, _) = await ObtenerCsrfAsync(client);
+        using var logout = new HttpRequestMessage(HttpMethod.Delete, "/api/sesiones/actual");
+        logout.Headers.Add("X-CSRF-Token", csrfLogout);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(logout)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.GetAsync("/api/sesiones/actual")).StatusCode);
+    }
+
+    [Fact]
+    public async Task RecuperacionPorCorreoYaNoEstaDisponible()
+    {
+        using var factory = CrearFactory(Usuario());
+        using var client = factory.CreateClient(Cliente(handleCookies: true));
+
+        var solicitud = await client.PostAsJsonAsync(
+            "/api/sesiones/recuperacion",
+            new { correo = Correo });
+        var restablecimiento = await client.PostAsJsonAsync(
+            "/api/sesiones/recuperacion/restablecer",
+            new { token = "token-invalido", contrasena = Contrasena });
+
+        Assert.Equal(HttpStatusCode.NotFound, solicitud.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, restablecimiento.StatusCode);
+    }
+
+    [Fact]
     public async Task SesionEliminadaNoPuedeReutilizarCookieAnterior()
     {
         using var factory = CrearFactory(Usuario());
