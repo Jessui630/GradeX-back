@@ -354,15 +354,15 @@ El workflow se niega a desplegar si el plan no es F1/Free, si la app no es Linux
 | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` |
 | `WEBSITE_RUN_FROM_PACKAGE` | `1` |
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `false` |
-| `ConnectionStrings__GradeX` | Cadena con `Authentication=Active Directory Managed Identity`, `Encrypt=True`, `TrustServerCertificate=False`, `Pooling=False` y `Connect Timeout=60`. Sin `User ID` ni contraseña. |
+| `ConnectionStrings__GradeX` | Cadena con `Authentication=Active Directory Managed Identity`, `Encrypt=True`, `TrustServerCertificate=False`, `Pooling=True`, `Min Pool Size=0`, `Max Pool Size=10` y `Connect Timeout=20`. Sin `User ID` ni contraseña. |
 
 Plantilla de la cadena, sin secretos:
 
 ```text
-Server=tcp:sql-gradex-students.database.windows.net,1433;Database=GradeX_DevCloud;Authentication=Active Directory Managed Identity;Encrypt=True;TrustServerCertificate=False;Pooling=False;Connect Timeout=60;
+Server=tcp:sql-gradex-students.database.windows.net,1433;Database=GradeX_DevCloud;Authentication=Active Directory Managed Identity;Encrypt=True;TrustServerCertificate=False;Pooling=True;Min Pool Size=0;Max Pool Size=10;Connect Timeout=20;
 ```
 
-`Pooling=False` evita que conexiones ociosas mantengan Azure SQL despierto y consuman la cuota gratuita. El health check es de liveness y no consulta la base de datos.
+`Pooling=True` con `Min Pool Size=0` y `Max Pool Size=10` limita las conexiones ociosas y mantiene el auto-pause de 60 minutos; el App Service F1 puede descargar el proceso por inactividad y liberar el pool. El health check es de liveness y no consulta la base de datos.
 
 ### Identidad administrada y usuario SQL
 

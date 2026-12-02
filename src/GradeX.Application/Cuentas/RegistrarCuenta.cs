@@ -22,6 +22,12 @@ public sealed class RegistrarCuenta(
         if (contrasena is null)
             return new ResultadoRegistroCuenta(EstadoRegistroCuenta.ContrasenaInvalida);
 
+        var tipoCuenta = string.IsNullOrWhiteSpace(registro.TipoCuenta)
+            ? "SOLICITANTE"
+            : registro.TipoCuenta.Trim().ToUpperInvariant();
+        if (tipoCuenta is not ("SOLICITANTE" or "ESPECIALISTA"))
+            return new ResultadoRegistroCuenta(EstadoRegistroCuenta.TipoCuentaInvalido);
+
         var comprobacion = await contrasenas.EstaComprometidaAsync(contrasena, cancellationToken);
         if (comprobacion == EstadoContrasenaComprometida.Comprometida)
             return new ResultadoRegistroCuenta(EstadoRegistroCuenta.ContrasenaInvalida);
@@ -31,6 +37,7 @@ public sealed class RegistrarCuenta(
         if (await store.ExisteCorreoAsync(correo, cancellationToken))
             return new ResultadoRegistroCuenta(EstadoRegistroCuenta.CorreoDuplicado);
 
-        return await store.RegistrarAsync(nombre, correo, hasher.Hash(contrasena), cancellationToken);
+        return await store.RegistrarAsync(
+            nombre, correo, hasher.Hash(contrasena), tipoCuenta, cancellationToken);
     }
 }

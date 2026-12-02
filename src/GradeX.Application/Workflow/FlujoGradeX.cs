@@ -66,6 +66,7 @@ public static class FlujoGradeX
         public const string SolicitudEvidencia = "SOLICITUD_EVIDENCIA";
         public const string EvidenciaRecibida = "EVIDENCIA_RECIBIDA";
         public const string CertificadoEmitido = "CERTIFICADO_EMITIDO";
+        public const string Acreditacion = "ACREDITACION";
     }
 
     public static class CamposProducto

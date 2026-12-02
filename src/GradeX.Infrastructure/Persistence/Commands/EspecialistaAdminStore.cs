@@ -95,12 +95,18 @@ public sealed class EspecialistaAdminStore(
                 Detalle: "El rol Especialista no está configurado.");
 
         await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
+        var estado = string.IsNullOrWhiteSpace(datos.Estado)
+            ? FlujoGradeX.EstadosEspecialista.Pendiente
+            : datos.Estado;
         var especialista = new Especialistum
         {
             IdUsuario = datos.IdUsuario,
-            Estado = string.IsNullOrWhiteSpace(datos.Estado)
-                ? FlujoGradeX.EstadosEspecialista.Pendiente
-                : datos.Estado,
+            Estado = estado,
+            EstadoAcreditacion = estado == FlujoGradeX.EstadosEspecialista.Activo
+                ? "ACREDITADO"
+                : estado == FlujoGradeX.EstadosEspecialista.Suspendido
+                    ? "SUSPENDIDO"
+                    : "PERFIL_INCOMPLETO",
             AniosExperiencia = datos.AniosExperiencia,
             Biografia = Limpiar(datos.Biografia),
             FechaAlta = DateTime.UtcNow
@@ -158,6 +164,10 @@ public sealed class EspecialistaAdminStore(
         especialista.Estado = string.IsNullOrWhiteSpace(datos.Estado)
             ? especialista.Estado
             : datos.Estado;
+        if (especialista.Estado == FlujoGradeX.EstadosEspecialista.Activo)
+            especialista.EstadoAcreditacion = "ACREDITADO";
+        else if (especialista.Estado == FlujoGradeX.EstadosEspecialista.Suspendido)
+            especialista.EstadoAcreditacion = "SUSPENDIDO";
         especialista.AniosExperiencia = datos.AniosExperiencia;
         especialista.Biografia = Limpiar(datos.Biografia);
 
