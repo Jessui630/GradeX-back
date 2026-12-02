@@ -1,17 +1,16 @@
 using GradeX.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 
 namespace GradeX.Api.Security;
 
 /// <summary>
 /// Despierta Azure SQL Serverless antes de un POST/PUT/PATCH/DELETE.
-/// No reintenta la escritura: únicamente la apertura de conexión, para que la
-/// reanudación de 40613 no convierta el primer registro/cambio en un 503.
+/// Usa una conexión nueva por intento: una conexión que falló durante 40613
+/// no siempre puede reabrirse. No reintenta la escritura, solo la apertura.
 /// </summary>
 public sealed class DatabaseWarmupMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(
-        HttpContext context, GradeXDbContext db, IConfiguration configuration)
+    public async Task InvokeAsync(HttpContext context, IConfiguration configuration)
     {
         var cadena = configuration.GetConnectionString("GradeX");
         var esAzureSql = cadena?.Contains(
@@ -21,11 +20,24 @@ public sealed class DatabaseWarmupMiddleware(RequestDelegate next)
             context.Request.Method is not ("GET" or "HEAD" or "OPTIONS") &&
             !context.Request.Path.StartsWithSegments("/api/health"))
         {
-            await SqlRetry.EjecutarAsync(async cancellationToken =>
+            for (var intento = 1; ; intento++)
             {
-                await db.Database.OpenConnectionAsync(cancellationToken);
-                return true;
-            }, context.RequestAborted);
+                try
+                {
+                    await using var conexion = new SqlConnection(cadena);
+                    await conexion.OpenAsync(context.RequestAborted);
+                    break;
+                }
+                catch (SqlException exception) when (
+                    intento < 5 && SqlRetry.EsTransitorio(exception))
+                {
+                    var espera = exception.Errors.Cast<SqlError>().Any(error =>
+                        error.Number is 40613 or 40540)
+                        ? TimeSpan.FromSeconds(Math.Min(20, intento * 5))
+                        : TimeSpan.FromMilliseconds(250 * intento);
+                    await Task.Delay(espera, context.RequestAborted);
+                }
+            }
         }
 
         await next(context);
