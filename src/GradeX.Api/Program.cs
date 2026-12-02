@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using GradeX.Api.Security;
+using GradeX.Application.Acreditaciones;
 using GradeX.Application.Administracion;
 using GradeX.Application.Asignaciones;
 using GradeX.Application.Certificados;
@@ -17,6 +18,7 @@ using GradeX.Application.Solicitudes;
 using GradeX.Infrastructure.Persistence;
 using GradeX.Infrastructure.Persistence.Commands;
 using GradeX.Infrastructure.Persistence.Queries;
+using GradeX.Infrastructure.Correos;
 using GradeX.Infrastructure.Persistence.Sessions;
 using GradeX.Infrastructure.Security;
 using GradeX.Infrastructure.Storage;
@@ -65,6 +67,10 @@ builder.Services.AddScoped<INotificacionStore, NotificacionStore>();
 builder.Services.AddScoped<ICatalogoAdminStore, CatalogoAdminStore>();
 builder.Services.AddScoped<IEspecialistaAdminStore, EspecialistaAdminStore>();
 builder.Services.AddScoped<IPerfilStore, PerfilStore>();
+builder.Services.AddScoped<IAcreditacionStore, AcreditacionStore>();
+builder.Services.AddScoped<IRecuperacionContrasenaStore, RecuperacionContrasenaStore>();
+builder.Services.AddScoped<SolicitarRecuperacionContrasena>();
+builder.Services.AddScoped<RestablecerContrasena>();
 builder.Services.AddScoped<NotificacionWriter>();
 builder.Services.AddSingleton<IContrasenaHasher, ContrasenaHasher>();
 builder.Services.AddScoped<RegistrarCuenta>();
@@ -81,6 +87,16 @@ var rutaEvidencias = EvidenciaStoragePath.Resolver(
     builder.Environment.IsDevelopment(),
     Environment.GetEnvironmentVariable("HOME"));
 builder.Services.AddSingleton<IEvidenciaStorage>(_ => new LocalEvidenciaStorage(rutaEvidencias));
+var rutaDocumentos = DocumentoAcreditacionStoragePath.Resolver(
+    builder.Configuration.GetValue<string>("Almacenamiento:DocumentosAcreditacion:Ruta"),
+    builder.Environment.ContentRootPath,
+    builder.Environment.IsDevelopment(),
+    Environment.GetEnvironmentVariable("HOME"));
+builder.Services.AddSingleton<IDocumentoAcreditacionStorage>(
+    _ => new LocalDocumentoAcreditacionStorage(rutaDocumentos));
+builder.Services.Configure<BrevoEmailOptions>(
+    builder.Configuration.GetSection("Email"));
+builder.Services.AddHttpClient<IEmailSender, BrevoEmailSender>();
 
 builder.Services.AddAuthentication(SesionConstantes.Esquema)
     .AddScheme<AuthenticationSchemeOptions, SesionAuthenticationHandler>(
@@ -90,7 +106,15 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("Solicitante", policy => policy.RequireRole("Solicitante"));
     options.AddPolicy("Especialista", policy => policy.RequireRole("Especialista"));
     options.AddPolicy("Administrador", policy => policy.RequireRole("Administrador"));
+    options.AddPolicy("EspecialistaAcreditado", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireRole("Especialista");
+        policy.AddRequirements(new EspecialistaAcreditadoRequirement());
+    });
 });
+builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler,
+    EspecialistaAcreditadoHandler>();
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
