@@ -267,6 +267,7 @@ app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
+app.UseMiddleware<DatabaseWarmupMiddleware>();
 
 app.MapControllers();
 
