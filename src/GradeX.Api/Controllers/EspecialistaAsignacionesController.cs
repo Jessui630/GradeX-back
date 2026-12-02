@@ -33,7 +33,7 @@ public sealed record SolicitarEvidenciaRequest(
     string? Descripcion);
 
 [ApiController]
-[Authorize(Policy = "Especialista")]
+[Authorize(Policy = "EspecialistaAcreditado")]
 [Route("api/especialista/asignaciones")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class EspecialistaAsignacionesController(

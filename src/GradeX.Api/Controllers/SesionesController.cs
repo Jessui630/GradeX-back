@@ -18,12 +18,18 @@ public sealed record SesionResponse(
 
 public sealed record CsrfResponse(string Token);
 
+public sealed record SolicitudRecuperacionRequest(string? Correo);
+
+public sealed record RestablecerContrasenaRequest(string? Token, string? Contrasena);
+
 [ApiController]
 [Route("api/sesiones")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class SesionesController(
     IniciarSesion iniciarSesion,
     ISesionStore sesiones,
+    SolicitarRecuperacionContrasena solicitarRecuperacion,
+    RestablecerContrasena restablecer,
     IConfiguration configuration,
     IWebHostEnvironment environment) : ControllerBase
 {
@@ -71,6 +77,64 @@ public sealed class SesionesController(
             resultado.Usuario, TimeSpan.FromMinutes(minutos), cancellationToken);
         Response.Cookies.Append(SesionConstantes.Cookie, sesion.Token, OpcionesCookie(sesion.Expira));
         return Ok(Respuesta(sesion));
+    }
+
+    [HttpPost("recuperacion")]
+    [AllowAnonymous]
+    [EnableRateLimiting("login")]
+    [Consumes("application/json")]
+    [RequestSizeLimit(4_096)]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> SolicitarRecuperacion(
+        [FromBody] SolicitudRecuperacionRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var enlaceBase = configuration["App:FrontendUrl"]
+            ?? "https://gradex-front-c8hchnfbbffzgvad.westus-01.azurewebsites.net";
+        await solicitarRecuperacion.EjecutarAsync(
+            new DatosSolicitudRecuperacion(request?.Correo),
+            enlaceBase,
+            cancellationToken);
+        return Accepted(new
+        {
+            mensaje = "Si el correo está registrado, recibirás un enlace para restablecer tu contraseña."
+        });
+    }
+
+    [HttpPost("recuperacion/restablecer")]
+    [AllowAnonymous]
+    [EnableRateLimiting("login")]
+    [Consumes("application/json")]
+    [RequestSizeLimit(8_192)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> RestablecerContrasena(
+        [FromBody] RestablecerContrasenaRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Problema(StatusCodes.Status400BadRequest, "Solicitud inválida",
+                "La solicitud no contiene datos.");
+
+        var resultado = await restablecer.EjecutarAsync(
+            new DatosRestablecimiento(request.Token, request.Contrasena),
+            cancellationToken);
+        return resultado.Estado switch
+        {
+            EstadoRestablecerContrasena.Exito => NoContent(),
+            EstadoRestablecerContrasena.TokenInvalido => Problema(
+                StatusCodes.Status400BadRequest, "Enlace no válido",
+                "El enlace venció o ya fue utilizado. Solicita uno nuevo."),
+            EstadoRestablecerContrasena.ContrasenaInvalida => Validacion(
+                "contrasena", resultado.Detalle ?? "La contraseña no es válida."),
+            EstadoRestablecerContrasena.ServicioNoDisponible => Problema(
+                StatusCodes.Status503ServiceUnavailable, "Servicio no disponible",
+                resultado.Detalle ?? "Intenta nuevamente en unos momentos."),
+            _ => Problema(StatusCodes.Status500InternalServerError, "Error interno",
+                "No fue posible restablecer la contraseña.")
+        };
     }
 
     [HttpGet("actual")]
@@ -126,4 +190,12 @@ public sealed class SesionesController(
             StatusCode = estado,
             ContentTypes = { "application/problem+json" }
         };
+
+    private static BadRequestObjectResult Validacion(string campo, string mensaje) =>
+        new(new ValidationProblemDetails(
+            new Dictionary<string, string[]> { [campo] = [mensaje] })
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "Solicitud inválida"
+        });
 }

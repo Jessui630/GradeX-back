@@ -47,6 +47,7 @@ public sealed class Sprint2FlujoSqlTests
             {
                 IdUsuario = idUsuarioEspecialista,
                 Estado = FlujoGradeX.EstadosEspecialista.Activo,
+            EstadoAcreditacion = "ACREDITADO",
                 AniosExperiencia = 8,
                 FechaAlta = DateTime.UtcNow
             };
@@ -618,3 +619,5 @@ public sealed class Sprint2FlujoSqlTests
         public int IdEspecialista { get; set; }
     }
 }
+
+

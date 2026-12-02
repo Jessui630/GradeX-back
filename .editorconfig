@@ -26,3 +26,7 @@ dotnet_diagnostic.CA1707.severity = warning
 # No se excluye la carpeta Migrations ni se desactiva la regla globalmente.
 [src/GradeX.Infrastructure/Persistence/Migrations/20261019003256_InitialSchema.cs]
 dotnet_diagnostic.CA1861.severity = none
+
+# Migración generada por EF Core; CA1861 es una regla de rendimiento sobre matrices constantes.
+[src/GradeX.Infrastructure/Persistence/Migrations/20261202064150_AddAccreditationAndPasswordRecovery.cs]
+dotnet_diagnostic.CA1861.severity = none

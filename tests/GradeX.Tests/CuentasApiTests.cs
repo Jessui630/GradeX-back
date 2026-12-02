@@ -209,7 +209,8 @@ public sealed class CuentasApiTests
             Task.FromResult(Existe);
 
         public Task<ResultadoRegistroCuenta> RegistrarAsync(
-            string nombreCompleto, string correo, string passwordHash, CancellationToken cancellationToken)
+            string nombreCompleto, string correo, string passwordHash,
+            string tipoCuenta, CancellationToken cancellationToken)
         {
             Correo = correo;
             Hash = passwordHash;

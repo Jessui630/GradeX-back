@@ -1124,6 +1124,7 @@ public sealed class Sprint2HttpSqlTests
         {
             IdUsuario = idUsuario,
             Estado = FlujoGradeX.EstadosEspecialista.Activo,
+            EstadoAcreditacion = "ACREDITADO",
             AniosExperiencia = 6,
             FechaAlta = DateTime.UtcNow
         };
@@ -1269,3 +1270,5 @@ public sealed class Sprint2HttpSqlTests
             ValueTask.FromResult(EstadoContrasenaComprometida.NoEncontrada);
     }
 }
+
+

@@ -283,6 +283,7 @@ public sealed class AsignacionStore : IAsignacionStore
                 e.IdCategoria == idCategoria &&
                 e.IdCategoriaNavigation.Activa &&
                 e.IdEspecialistaNavigation.Estado == EstadoEspecialistaActivo &&
+                e.IdEspecialistaNavigation.EstadoAcreditacion == "ACREDITADO" &&
                 e.IdEspecialistaNavigation.IdUsuarioNavigation.Activo &&
                 (e.IdMarca == null ||
                     (e.CategoriaMarca != null &&
@@ -354,6 +355,7 @@ public sealed class AsignacionStore : IAsignacionStore
                 categorias.Contains(e.IdCategoria) &&
                 e.IdCategoriaNavigation.Activa &&
                 e.IdEspecialistaNavigation.Estado == EstadoEspecialistaActivo &&
+                e.IdEspecialistaNavigation.EstadoAcreditacion == "ACREDITADO" &&
                 e.IdEspecialistaNavigation.IdUsuarioNavigation.Activo &&
                 (e.IdMarca == null ||
                     (e.CategoriaMarca != null &&

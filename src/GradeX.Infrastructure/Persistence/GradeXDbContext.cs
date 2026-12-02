@@ -12,7 +12,15 @@ public partial class GradeXDbContext : DbContext
     {
     }
 
+    public virtual DbSet<AcreditacionCategoria> AcreditacionCategorias { get; set; }
+
     public virtual DbSet<AsignacionEspecialistum> AsignacionEspecialista { get; set; }
+
+    public virtual DbSet<DocumentoAcreditacion> DocumentoAcreditacions { get; set; }
+
+    public virtual DbSet<HistorialAcreditacion> HistorialAcreditacions { get; set; }
+
+    public virtual DbSet<TokenRecuperacionContrasena> TokenRecuperacionContrasenas { get; set; }
 
     public virtual DbSet<CategoriaMarca> CategoriaMarcas { get; set; }
 
@@ -62,6 +70,84 @@ public partial class GradeXDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<AcreditacionCategoria>(entity =>
+        {
+            entity.HasKey(e => e.IdAcreditacionCategoria);
+            entity.ToTable("AcreditacionCategoria");
+            entity.HasIndex(e => new { e.IdEspecialista, e.IdCategoria }, "UQ_AcreditacionCategoria_EspecialistaCategoria").IsUnique();
+            entity.Property(e => e.Estado).HasMaxLength(30).HasDefaultValue("SOLICITADA", "DF_AcreditacionCategoria_Estado");
+            entity.Property(e => e.Observaciones).HasMaxLength(500);
+            entity.Property(e => e.FechaSolicitud).HasPrecision(0).HasDefaultValueSql("(sysdatetime())", "DF_AcreditacionCategoria_FechaSolicitud");
+            entity.Property(e => e.FechaResolucion).HasPrecision(0);
+            entity.HasOne(d => d.IdCategoriaNavigation).WithMany()
+                .HasForeignKey(d => d.IdCategoria)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_AcreditacionCategoria_Categoria");
+            entity.HasOne(d => d.IdEspecialistaNavigation).WithMany(p => p.AcreditacionCategoria)
+                .HasForeignKey(d => d.IdEspecialista)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_AcreditacionCategoria_Especialista");
+        });
+
+        modelBuilder.Entity<DocumentoAcreditacion>(entity =>
+        {
+            entity.HasKey(e => e.IdDocumento);
+            entity.ToTable("DocumentoAcreditacion");
+            entity.HasIndex(e => new { e.IdEspecialista, e.Activo }, "IX_DocumentoAcreditacion_Especialista");
+            entity.HasIndex(e => e.ClaveAlmacenamiento, "UQ_DocumentoAcreditacion_Clave").IsUnique();
+            entity.Property(e => e.TipoDocumento).HasMaxLength(40);
+            entity.Property(e => e.NombreOriginal).HasMaxLength(255);
+            entity.Property(e => e.ClaveAlmacenamiento).HasMaxLength(300);
+            entity.Property(e => e.TipoContenido).HasMaxLength(100);
+            entity.Property(e => e.HashSha256).HasMaxLength(64);
+            entity.Property(e => e.FechaCarga).HasPrecision(0).HasDefaultValueSql("(sysdatetime())", "DF_DocumentoAcreditacion_Fecha");
+            entity.Property(e => e.Activo).HasDefaultValue(true, "DF_DocumentoAcreditacion_Activo");
+            entity.HasOne(d => d.IdCategoriaNavigation).WithMany()
+                .HasForeignKey(d => d.IdCategoria)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_DocumentoAcreditacion_Categoria");
+            entity.HasOne(d => d.IdEspecialistaNavigation).WithMany(p => p.DocumentoAcreditacion)
+                .HasForeignKey(d => d.IdEspecialista)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_DocumentoAcreditacion_Especialista");
+        });
+
+        modelBuilder.Entity<HistorialAcreditacion>(entity =>
+        {
+            entity.HasKey(e => e.IdHistorial);
+            entity.ToTable("HistorialAcreditacion");
+            entity.HasIndex(e => new { e.IdEspecialista, e.Fecha }, "IX_HistorialAcreditacion_Especialista");
+            entity.Property(e => e.EstadoAnterior).HasMaxLength(30);
+            entity.Property(e => e.EstadoNuevo).HasMaxLength(30);
+            entity.Property(e => e.Accion).HasMaxLength(40);
+            entity.Property(e => e.Observaciones).HasMaxLength(1000);
+            entity.Property(e => e.Fecha).HasPrecision(0).HasDefaultValueSql("(sysdatetime())", "DF_HistorialAcreditacion_Fecha");
+            entity.HasOne(d => d.IdEspecialistaNavigation).WithMany(p => p.HistorialAcreditacion)
+                .HasForeignKey(d => d.IdEspecialista)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_HistorialAcreditacion_Especialista");
+            entity.HasOne(d => d.IdAdminNavigation).WithMany()
+                .HasForeignKey(d => d.IdAdmin)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_HistorialAcreditacion_Admin");
+        });
+
+        modelBuilder.Entity<TokenRecuperacionContrasena>(entity =>
+        {
+            entity.HasKey(e => e.IdToken);
+            entity.ToTable("TokenRecuperacionContrasena");
+            entity.HasIndex(e => e.TokenHash, "UQ_TokenRecuperacion_TokenHash").IsUnique();
+            entity.HasIndex(e => new { e.IdUsuario, e.FechaUso }, "IX_TokenRecuperacion_Usuario");
+            entity.Property(e => e.TokenHash).HasMaxLength(64);
+            entity.Property(e => e.FechaCreacion).HasPrecision(0).HasDefaultValueSql("(sysdatetime())", "DF_TokenRecuperacion_FechaCreacion");
+            entity.Property(e => e.FechaExpiracion).HasPrecision(0);
+            entity.Property(e => e.FechaUso).HasPrecision(0);
+            entity.HasOne(d => d.IdUsuarioNavigation).WithMany()
+                .HasForeignKey(d => d.IdUsuario)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_TokenRecuperacion_Usuario");
+        });
+
         modelBuilder.Entity<AsignacionEspecialistum>(entity =>
         {
             entity.HasKey(e => e.IdAsignacion);
@@ -244,12 +330,28 @@ public partial class GradeXDbContext : DbContext
             entity.HasIndex(e => e.IdUsuario, "UQ_Especialista_IdUsuario").IsUnique();
 
             entity.Property(e => e.Biografia).HasMaxLength(600);
+            entity.Property(e => e.Profesion).HasMaxLength(150);
+            entity.Property(e => e.FormacionAcademica).HasMaxLength(300);
+            entity.Property(e => e.Institucion).HasMaxLength(200);
+            entity.Property(e => e.DescripcionProfesional).HasMaxLength(1000);
+            entity.Property(e => e.EstadoAcreditacion)
+                .HasMaxLength(30)
+                .HasDefaultValue("PERFIL_INCOMPLETO", "DF_Especialista_EstadoAcreditacion");
+            entity.Property(e => e.FechaSolicitudAcreditacion).HasPrecision(0);
+            entity.Property(e => e.FechaResolucionAcreditacion).HasPrecision(0);
+            entity.Property(e => e.ObservacionesAdmin).HasMaxLength(1000);
+            entity.Property(e => e.OrigenDemo).HasDefaultValue(false, "DF_Especialista_OrigenDemo");
             entity.Property(e => e.Estado)
                 .HasMaxLength(20)
                 .HasDefaultValue("PENDIENTE", "DF_Especialista_Estado");
             entity.Property(e => e.FechaAlta)
                 .HasPrecision(0)
                 .HasDefaultValueSql("(sysdatetime())", "DF_Especialista_FechaAlta");
+
+            entity.HasOne(d => d.IdAdminResolucionNavigation).WithMany()
+                .HasForeignKey(d => d.IdAdminResolucion)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Especialista_AdminResolucion");
 
             entity.HasOne(d => d.IdUsuarioNavigation).WithOne(p => p.Especialistum)
                 .HasForeignKey<Especialistum>(d => d.IdUsuario)

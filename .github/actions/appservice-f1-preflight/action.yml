@@ -338,8 +338,17 @@ runs:
         if ! grep -Eiq 'TrustServerCertificate[[:space:]]*=[[:space:]]*False' <<<"$connection_string"; then
           fail "ConnectionStrings__GradeX debe usar TrustServerCertificate=False."
         fi
-        if ! grep -Eiq 'Pooling[[:space:]]*=[[:space:]]*False' <<<"$connection_string"; then
-          fail "ConnectionStrings__GradeX debe usar Pooling=False para el SQL Free."
+        if ! grep -Eiq 'Pooling[[:space:]]*=[[:space:]]*True' <<<"$connection_string"; then
+          fail "ConnectionStrings__GradeX debe usar Pooling=True para el SQL Free."
+        fi
+        if ! grep -Eiq 'Min[[:space:]]+Pool[[:space:]]+Size[[:space:]]*=[[:space:]]*0' <<<"$connection_string"; then
+          fail "ConnectionStrings__GradeX debe usar Min Pool Size=0."
+        fi
+        if ! grep -Eiq 'Max[[:space:]]+Pool[[:space:]]+Size[[:space:]]*=[[:space:]]*10' <<<"$connection_string"; then
+          fail "ConnectionStrings__GradeX debe usar Max Pool Size=10."
+        fi
+        if ! grep -Eiq 'Connect[[:space:]]+Timeout[[:space:]]*=[[:space:]]*20' <<<"$connection_string"; then
+          fail "ConnectionStrings__GradeX debe usar Connect Timeout=20."
         fi
 
         if [ "$firewall_check" = "true" ] || [ "$firewall_check" = "1" ]; then
