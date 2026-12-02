@@ -40,7 +40,7 @@ public static class SqlRetry
             {
                 var espera = exception.Errors.Cast<SqlError>().Any(error =>
                     error.Number is 40613 or 40540)
-                    ? TimeSpan.FromSeconds(Math.Min(10, intento * 2))
+                    ? TimeSpan.FromSeconds(Math.Min(20, intento * 5))
                     : TimeSpan.FromMilliseconds(250 * intento);
                 await Task.Delay(espera, cancellationToken);
             }

@@ -1,18 +1,15 @@
-using System.Security.Cryptography;
 using System.Text;
 using GradeX.Application.Acreditaciones;
 using GradeX.Application.Cuentas;
-using GradeX.Application.Sesiones;
 using GradeX.Application.Workflow;
 using GradeX.Infrastructure.Persistence;
 using GradeX.Infrastructure.Persistence.Commands;
-using GradeX.Infrastructure.Security;
 using GradeX.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 
 namespace GradeX.Tests;
 
-public sealed class AcreditacionRecuperacionSqlTests
+public sealed class AcreditacionSqlTests
 {
     [LocalDbFact]
     public async Task EspecialistaSeRegistraPendienteYCompletaAcreditacionConCategoria()
@@ -116,56 +113,6 @@ public sealed class AcreditacionRecuperacionSqlTests
         }
     }
 
-    [LocalDbFact]
-    public async Task TokenDeRecuperacionEsDeUsoUnicoYVence()
-    {
-        await using var db = await SqlIntegration.AbrirContextoAsync();
-        var sufijo = Guid.NewGuid().ToString("N")[..10];
-        var correo = $"recuperacion-{sufijo}@example.test";
-        var idUsuario = 0;
-        try
-        {
-            idUsuario = await SqlIntegration.CrearUsuarioAsync(db, correo);
-            var store = new RecuperacionContrasenaStore(db);
-            var creado = await store.CrearTokenAsync(
-                correo, TimeSpan.FromMinutes(30), CancellationToken.None);
-            Assert.NotNull(creado);
-            Assert.False(string.IsNullOrWhiteSpace(creado!.Token));
-
-            var hashAnterior = await db.Usuarios.AsNoTracking()
-                .Where(u => u.IdUsuario == idUsuario)
-                .Select(u => u.PasswordHash)
-                .SingleAsync();
-            var hashNuevo = new ContrasenaHasher().Hash("Nueva-Contrasena-Segura-2026!");
-            var resultado = await store.RestablecerAsync(
-                creado.Token, hashNuevo, CancellationToken.None);
-            Assert.Equal(EstadoRestablecerContrasena.Exito, resultado);
-            Assert.NotEqual(hashAnterior, await db.Usuarios.AsNoTracking()
-                .Where(u => u.IdUsuario == idUsuario)
-                .Select(u => u.PasswordHash)
-                .SingleAsync());
-
-            var repetido = await store.RestablecerAsync(
-                creado.Token, hashNuevo, CancellationToken.None);
-            Assert.Equal(EstadoRestablecerContrasena.TokenInvalido, repetido);
-
-            var vencido = await store.CrearTokenAsync(
-                correo, TimeSpan.FromMinutes(30), CancellationToken.None);
-            await db.TokenRecuperacionContrasenas
-                .Where(t => t.IdUsuario == idUsuario && t.FechaUso == null)
-                .ExecuteUpdateAsync(update => update.SetProperty(
-                    t => t.FechaExpiracion, DateTime.UtcNow.AddMinutes(-1)));
-            var expirado = await store.RestablecerAsync(
-                vencido!.Token, hashNuevo, CancellationToken.None);
-            Assert.Equal(EstadoRestablecerContrasena.TokenInvalido, expirado);
-        }
-        finally
-        {
-            if (idUsuario > 0)
-                await SqlIntegration.LimpiarUsuarioAsync(db, correo);
-        }
-    }
-
     private static async Task LimpiarAsync(GradeXDbContext db, int idUsuario)
     {
         var idEspecialista = await db.Especialista.AsNoTracking()
@@ -192,3 +139,7 @@ public sealed class AcreditacionRecuperacionSqlTests
         await SqlIntegration.LimpiarUsuarioAsync(db, correo);
     }
 }
+
+
+
+

@@ -25,6 +25,18 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Verify seeded catalog assets are present
+        shell: pwsh
+        run: |
+          $required = @(
+            'docs/database/Poblar-Catalogo-Marcas.sql'
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Falta el seed versionado requerido: $path"
+            }
+          }
+          Write-Output "Seed de catalogo presente."
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
