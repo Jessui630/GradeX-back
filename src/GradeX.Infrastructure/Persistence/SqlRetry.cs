@@ -5,10 +5,11 @@ namespace GradeX.Infrastructure.Persistence;
 /// <summary>
 /// Reintentos acotados para lecturas ante errores transitorios de Azure SQL.
 /// No se usa en escrituras ni en transacciones explícitas para no duplicar efectos.
+/// Los errores de auto-resume (40613/40540) reciben una espera progresiva mayor.
 /// </summary>
 public static class SqlRetry
 {
-    private const int MaxIntentos = 3;
+    private const int MaxIntentos = 5;
 
     private static readonly HashSet<int> ErroresTransitorios =
     [
@@ -37,7 +38,11 @@ public static class SqlRetry
             }
             catch (SqlException exception) when (intento < MaxIntentos && EsTransitorio(exception))
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(250 * intento), cancellationToken);
+                var espera = exception.Errors.Cast<SqlError>().Any(error =>
+                    error.Number is 40613 or 40540)
+                    ? TimeSpan.FromSeconds(Math.Min(10, intento * 2))
+                    : TimeSpan.FromMilliseconds(250 * intento);
+                await Task.Delay(espera, cancellationToken);
             }
         }
     }
